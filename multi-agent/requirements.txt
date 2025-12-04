@@ -1,0 +1,13 @@
+boto3>=1.35.0
+botocore>=1.35.0
+requests>=2.32.3
+requests-oauthlib>=2.0.0
+python-dotenv>=1.0.1
+pandas>=2.2.3
+tabulate>=0.9.0
+rich>=13.8.1
+tqdm>=4.66.5
+urllib3>=2.2.3
+black>=24.10.0
+mypy>=1.11.2
+pylint>=3.3.1
