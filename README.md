@@ -1,68 +1,52 @@
 # Multi-Agent Swarm Chat System
 
-A modular multi-agent system using the Strands framework with nested Graph and Swarm patterns. The system routes user queries to specialized agent teams that collaborate autonomously to solve complex tasks.
+Production-ready multi-agent system with nested Swarm architecture, dual-layer optimization, and error recovery.
 
 ## 🏗️ Architecture
 
 ```
-                    Classifier
-                   /     |     \
-            (netsuite)(math)(unknown)
-                /        |         \
-        NetSuite     Math        Fallback
-          Team       Team         Agent
-            |          
-    ┌───────┴────┐  
-    │            │  
- Planner → Executor → Reporter
+Coordinator Team (Main)
+├─ Planner → Advisor → Router → Reporter
+│
+├─ NetSuite Team (ERP Data)
+│  └─ Planner → Advisor → Executor ⇄ Helper → Reporter
+│
+└─ Math Team (Calculations)
+   └─ Planner → Calculator → Explainer
 ```
 
-### **Pattern: Graph with Nested Swarms**
+**Key Features:**
+- **Dual Optimization** - Coordinator (routing) + NetSuite (SQL)
+- **Error Recovery** - ExecutorHelper breaks down failed queries
+- **Anti-Hallucination** - Only reports actual data
+- **Performance Tracking** - Complete execution visibility
 
-- **Outer Layer (Graph):** Deterministic routing via Classifier
-- **Inner Layer (Swarms):** Autonomous team collaboration
-
-## 📁 Project Structure
+## 📁 Structure
 
 ```
 multi-agent/
-├── agent.py                          # Main chat interface
-├── url4.py                           # NetSuite query processor
-├── prompt3.py                        # System prompts
-├── .env                              # Environment variables
-├── requirements.txt                  # Python dependencies
-│
-└── teams/                            # Swarm teams
-    ├── __init__.py
-    │
-    ├── netsuite_team/                # NetSuite ERP team
-    │   ├── __init__.py
-    │   ├── team.py                   # Planner, Executor, Reporter
-    │   └── README.md
-    │
-    └── math_team/                    # Math calculation team
-        ├── __init__.py
-        ├── team.py                   # Planner, Calculator, Explainer
-        └── README.md
+├── agent.py                    # Main interface
+├── performance_tracker.py      # Tracking system
+└── teams/
+    ├── coordinator_team/       # 4 agents + routing
+    ├── netsuite_team/          # 5 agents + NetSuite tools
+    └── math_team/              # 3 agents + calculator
 ```
 
 ## 🚀 Quick Start
 
-### 1. Install Dependencies
-
+### 1. Install
 ```bash
+cd multi-agent
 pip install -r requirements.txt
 ```
 
-### 2. Configure Environment
-
-Create `.env` file with:
-
+### 2. Configure `.env`
 ```bash
-# NetSuite Credentials
+# NetSuite
 NETSUITE_ACCOUNT_ID=your_account_id
-NETSUITE_CONSUMER_KEY=your_consumer_key
-NETSUITE_CONSUMER_SECRET=your_consumer_secret
+NETSUITE_CONSUMER_KEY=your_key
+NETSUITE_CONSUMER_SECRET=your_secret
 NETSUITE_TOKEN_ID=your_token_id
 NETSUITE_TOKEN_SECRET=your_token_secret
 
@@ -72,186 +56,99 @@ NETSUITE_KB_ID=your_kb_id
 INFERENCE_PROFILE_ARN=arn:aws:bedrock:...
 ```
 
-### 3. Run the Chat
-
+### 3. Run
 ```bash
 python agent.py
 ```
 
 ## 💬 Usage Examples
 
-### NetSuite Queries
-
 **Simple:**
 ```
 You: Show me 5 customers
+→ NetSuite Team handles it
 ```
 
-**Medium Complexity:**
+**Multi-Team:**
 ```
-You: Compare Q1 vs Q2 sales for 2025
-```
-
-**Complex:**
-```
-You: Analyze top 20 customers by revenue in 2025, show their order counts, 
-     average order value, and categorize by purchase frequency
+You: Get top 5 customers and calculate average revenue
+→ Coordinator routes to NetSuite + Math
 ```
 
-### Math Queries
-
+**Complex with Error Recovery:**
 ```
-You: Calculate 25 * 48
-You: What is the compound interest on $10,000 at 5% for 3 years?
-```
-
-### Other Queries (Rejected)
-
-```
-You: Tell me about movies
-Agent: I apologize, but I can only help with NetSuite or math queries...
+You: Show Q1 2025 California orders >$50k pending payment
+→ Query fails (timeout)
+→ ExecutorHelper breaks into smaller queries
+→ Retries successfully
 ```
 
-## 🎯 How It Works
+## 🔧 Adding New Teams
 
-### 1. Classifier Agent
+1. Create `teams/new_team/` folder
+2. Define agents in `team.py`
+3. Export in `__init__.py`
+4. Add routing tool in `coordinator_team/team.py`
+5. Update Coordinator Advisor with team capabilities
 
-Routes queries to appropriate team:
-- `"netsuite"` → NetSuite Team
-- `"math"` → Math Team
-- `"unknown"` → Fallback Agent
+## 📊 Agent Teams
 
-### 2. NetSuite Team (Swarm)
+### Coordinator Team
+- **Planner** - Analyzes queries
+- **Advisor** - Optimizes routing (knows all team capabilities)
+- **Router** - Executes routing plan
+- **Reporter** - Synthesizes results
 
-**Planner Agent:**
-- Analyzes query complexity
-- Breaks down into subtasks (1 to 20+)
-- Creates execution plan
+### NetSuite Team
+- **Planner** - Breaks down queries
+- **Advisor** - Optimizes SQL (ORDER BY, LIMIT, aggregations)
+- **Executor** - Runs queries
+- **ExecutorHelper** - Analyzes errors, suggests recovery
+- **Reporter** - Formats results
 
-**Executor Agent:**
-- Executes subtasks one by one
-- Uses `query_netsuite` tool (calls `url4.py`)
-- Retrieves data from NetSuite API
+### Math Team
+- **Planner** - Analyzes problems
+- **Calculator** - Performs calculations
+- **Explainer** - Explains results
 
-**Reporter Agent:**
-- Collects all subtask results
-- Synthesizes comprehensive report
-- Provides final answer
+## 🛡️ Error Recovery
 
-**Example Flow:**
-```
-Query: "Compare Q1 vs Q2 sales"
+**Types Handled:**
+- SQL syntax errors → Alternative queries
+- Timeouts → Break into smaller queries
+- Permission errors → Alternative approaches
+- Data not found → Verify filters
+- Complex failures → Step-by-step decomposition
 
-Planner:
-  PLAN:
-  - Subtask 1: Get Q1 2025 sales
-  - Subtask 2: Get Q2 2025 sales
-  - Subtask 3: Calculate difference
+## 📈 Performance Tracking
 
-Executor:
-  → Executes Subtask 1 (gets Q1 data)
-  → Executes Subtask 2 (gets Q2 data)
-
-Reporter:
-  → Combines results
-  → Provides comparison analysis
-```
-
-### 3. Math Team (Swarm)
-
-**Planner Agent:**
-- Analyzes math problem
-- Breaks into calculation steps
-
-**Calculator Agent:**
-- Performs calculations using `calculator` tool
-- Executes each step
-
-**Explainer Agent:**
-- Presents results clearly
-- Explains methodology
-
-
-
-## 🛠️ Key Features
-
-### Dynamic Subtask Creation
-
-The Planner creates exactly as many subtasks as needed:
-- Simple query: 1 subtask
-- Medium query: 3-7 subtasks
-- Complex query: 10-20+ subtasks
-
-**No artificial limits** - purely based on query requirements.
-
-### Shared Context
-
-All agents in a Swarm see:
-- Original user query
-- Plan from Planner
-- Results from previous subtasks
-- Available agents for collaboration
-
-### Coordination Tools
-
-**Handoff Tool** (auto-provided):
-```python
-handoff_to_agent(
-    agent_name="NetSuiteExecutor",
-    message="Execute Subtask 1",
-    context={...}
-)
-```
-
-**Custom Tools:**
-- `query_netsuite` - NetSuite data retrieval
-- `calculator` - Mathematical calculations
-
-## 📊 NetSuite Integration
-
-### Query Processing (`url4.py`)
-
-1. **KB Retrieval** - Gets schema from AWS Bedrock KB
-2. **Mandatory Fields** - Detects required fields via LLM
-3. **SQL Generation** - Converts natural language to SuiteQL
-4. **Query Execution** - Runs against NetSuite API
-5. **URL Enrichment** - Adds clickable NetSuite URLs
-6. **Summarization** - Generates business insights
-
+Every query shows:
+- Individual agent execution times
+- Team-level performance
+- Nested execution hierarchy
+- Min/Max/Avg times
 
 ## 🐛 Troubleshooting
 
-### Import Errors
-
-Make sure you're in the correct directory:
+**Import Errors:**
 ```bash
+# Run from multi-agent directory
 cd /path/to/multi-agent
 python agent.py
 ```
 
-### NetSuite API Errors
-
+**NetSuite API Errors:**
 - Check `.env` credentials
-- Verify NetSuite account access
+- Verify account access
 - Ensure KB is synced
-
-### Team Not Found
-
-Ensure team folders have `__init__.py`:
-```bash
-teams/
-├── __init__.py
-├── netsuite_team/__init__.py
-└── math_team/__init__.py
-```
 
 ## 📚 Dependencies
 
-- **strands-agents** - Multi-agent framework
-- **strands-agents-tools** - Calculator and tools
-- **boto3** - AWS SDK for Bedrock
-- **requests** - HTTP client
-- **requests-oauthlib** - OAuth1 authentication
-- **python-dotenv** - Environment management
-- **pandas** - Data analysis
+- strands-agents - Multi-agent framework
+- boto3 - AWS Bedrock
+- requests - HTTP client
+- python-dotenv - Environment management
 
+---
+
+**Built with Strands Multi-Agent Framework**

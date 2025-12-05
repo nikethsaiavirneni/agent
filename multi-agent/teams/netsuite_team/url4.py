@@ -9,7 +9,7 @@ import pandas as pd
 from datetime import datetime
 from requests_oauthlib import OAuth1
 from dotenv import load_dotenv
-from prompt3 import SYSTEM_PROMPT, SUMMARIZATION_PROMPT, URL_GENERATION_PROMPT
+from .prompt3 import SYSTEM_PROMPT, SUMMARIZATION_PROMPT, URL_GENERATION_PROMPT
 
 logging.basicConfig(level=logging.INFO)
 
