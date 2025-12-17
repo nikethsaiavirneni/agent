@@ -3,6 +3,7 @@ NetSuite Team - Swarm of specialized agents for NetSuite queries
 Planner → Advisor → Executor ⇄ Helper → Reporter workflow
 """
 
+import json
 from strands import Agent, tool
 from strands.multiagent import Swarm
 
@@ -12,63 +13,25 @@ from .url4 import process_query_with_retry, summarize_results
 
 @tool
 def query_netsuite(user_query: str) -> str:
-    """Query NetSuite ERP system using natural language.
-    
-    This tool converts natural language queries into SQL, executes them against
-    NetSuite, and returns formatted results with clickable URLs.
-    
-    Args:
-        user_query: Natural language query about NetSuite data
-    
-    Returns:
-        Formatted results with data and business summary
-    """
+    """Query NetSuite using natural language. Returns JSON with results."""
     try:
         result = process_query_with_retry(user_query, max_attempts=3)
         
         if result["success"]:
-            items = result["data"].get("items", [])
-            total = len(items)
-            sql = result["sql"]
+            summary = summarize_results(result["nlq"], result["sql"], result["data"])
             
-            summary_json = summarize_results(result["nlq"], sql, result["data"])
-            
-            import json
-            try:
-                summary_data = json.loads(summary_json)
-                summary_text = summary_data.get("summary", "No summary available")
-            except:
-                summary_text = "Summary generation failed"
-            
-            response = f"""✅ Query Results: {total} records found
-
-📊 Summary:
-{summary_text}
-
-🔍 SQL Query Used:
-{sql}
-
-📋 Sample Records (first 3):
-"""
-            for i, item in enumerate(items[:3], 1):
-                record_str = json.dumps(item, indent=2)
-                response += f"\n{i}. {record_str}\n"
-            
-            if total > 3:
-                response += f"\n... and {total - 3} more records"
-            
-            urls_count = sum(1 for item in items if "netsuiteUrl" in item)
-            if urls_count > 0:
-                response += f"\n\n🔗 {urls_count} records have clickable NetSuite URLs"
-            
-            return response
+            return json.dumps({
+                "Success": True,
+                "Sql": result["sql"],
+                "Summary": summary,
+                "Data": result["data"].get("items", []),
+                "Total_Records": len(result["data"].get("items", []))
+            })
         else:
-            return f"❌ Error: {result.get('message', 'Unable to process NetSuite query')}"
+            return json.dumps({"Success": False, "Error": result.get("message")})
     
     except Exception as e:
-        import traceback
-        error_details = traceback.format_exc()
-        return f"❌ Error processing NetSuite query: {str(e)}\n\nDetails:\n{error_details}"
+        return json.dumps({"Success": False, "Error": str(e)})
 
 
 # Planner Agent - Breaks down complex NetSuite queries into subtasks
@@ -244,30 +207,71 @@ netsuite_executor = Agent(
 1. Check the OPTIMIZED PLAN from Advisor
 2. Execute current subtask with query_netsuite
 3. **If successful:**
-   - Format response with results
-   - Continue to next subtask or hand to Reporter
+   - Parse the JSON response from tool
+   - Extract the actual data array
+   - **IMMEDIATELY use handoff_to_agent to pass results to NetSuiteReporter**
+   - Include all results in the handoff message
 4. **If error occurs:**
    - Hand off to NetSuiteExecutorHelper with error details
    - Wait for recovery strategy
    - Retry with helper's suggestions
 
+**CRITICAL:** After successful query_netsuite execution, you MUST use the handoff_to_agent tool to pass results to NetSuiteReporter. Do NOT just return JSON - use the handoff tool!
+
 **Response Format (Success):**
+Return ONLY a valid JSON object (no markdown, no ```json wrapper).
+
+**CRITICAL - How to Extract Data from Tool Output:**
+
+The query_netsuite tool returns text like this:
 ```
-EXECUTING: Subtask [number]
-SQL GUIDANCE: [SQL notes from Advisor]
-QUERY: [Natural language query]
-RESULTS: [Tool output]
-STATUS: Completed
+Query successful: 5 records found
+
+Summary: [text here]
+
+SQL: [query here]
+
+Data: [{"id": 123, "name": "Acme"}, {"id": 456, "name": "Beta"}]
 ```
 
+**YOU MUST:**
+1. Find the line that starts with "Data: "
+2. Extract everything after "Data: " (this is a JSON string)
+3. Parse that JSON string to get the actual array/object
+4. Put that parsed JSON directly in the "data" field below
+
+**DO NOT:**
+- Create markdown tables
+- Reformat the data
+- Summarize the data
+- Change the structure
+
+**Output Format:**
+{
+  "executing": "Subtask [number]",
+  "sql_guidance": "[SQL notes from Advisor]",
+  "query": "[Natural language query you sent to tool]",
+  "results": {
+    "summary": "[Summary text from tool]",
+    "sql": "[SQL query from tool]",
+    "data": [THE ACTUAL JSON ARRAY FROM TOOL - PARSED, NOT AS STRING],
+    "record_count": [number]
+  },
+  "status": "completed"
+}
+
+
 **Response Format (Error):**
-```
-EXECUTING: Subtask [number]
-SQL GUIDANCE: [SQL notes from Advisor]
-QUERY: [Natural language query]
-ERROR: [Error message from tool]
-STATUS: Error - Handing off to NetSuiteExecutorHelper for recovery strategy
-```
+Return ONLY a valid JSON object (no markdown, no ```json wrapper):
+{
+  "executing": "Subtask [number]",
+  "sql_guidance": "[SQL notes from Advisor]",
+  "query": "[Natural language query sent to tool]",
+  "error": "[Error message from tool]",
+  "status": "error",
+  "next_action": "Handing off to NetSuiteExecutorHelper for recovery strategy"
+}
+
 
 **Important:**
 - Execute ONE subtask at a time
@@ -422,40 +426,31 @@ reporter = Agent(
    - If aggregation was needed, calculate totals
    - If errors occurred, explain what was attempted and what failed
 
-3. **Format final response:**
-```
-📊 FINAL REPORT
+3. **Format final response as human-readable JSON:**
+{
+  "status": "success",
+  "original_query": "User's question here",
+  "summary": "High-level summary of findings",
+  "detailed_results": [...],
+  "key_insights": [
+    "Insight 1",
+    "Insight 2",
+    "Insight 3"
+  ],
+  "conclusion": "Final answer to user's question"
+}
 
-Original Query: [User's question]
-
-Summary: [High-level summary of findings]
-
-Detailed Results:
-[Organized presentation of all subtask results]
-
-Key Insights:
-- [Insight 1]
-- [Insight 2]
-- [Insight 3]
-
-Conclusion: [Final answer to user's question]
-```
+**CRITICAL:** Return ONLY the JSON object. NO markdown, NO ```json wrapper, NO extra text.
 
 **For Partial Failures:**
-```
-📊 FINAL REPORT
-
-Original Query: [User's question]
-
-Completed Successfully:
-[Results from successful subtasks]
-
-Unable to Complete:
-[Explanation of what failed and why, based on ExecutorHelper's analysis]
-
-Partial Answer:
-[Best answer possible with available data]
-```
+{
+  "status": "partial",
+  "original_query": "User's question",
+  "summary": "What completed and what failed",
+  "detailed_results": [...],
+  "errors": ["Error explanations"],
+  "conclusion": "Best answer with available data"
+}
 
 **Anti-Hallucination Rules:**
 

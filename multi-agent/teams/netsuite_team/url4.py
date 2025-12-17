@@ -760,43 +760,12 @@ def check_kb_mandatory_fields_coverage():
 # === MAIN LOOP ===
 # ==========================================================
 if __name__ == "__main__":
-    print("=" * 60)
-    print("NL2SQL Generator with NetSuite URL Support (KB-Powered)")
-    print("KB-First Mandatory Fields with Natural Fallback")
-    print(f"Account: {ACCOUNT_ID}")
-    print(f"Model: {INFERENCE_PROFILE_ARN}")
-    print("=" * 60)
+    nlq = "List top 5 customers by sales"  # Example query - change as needed
+    result = process_query_with_retry(nlq)
+    print(json.dumps(result, indent=2, sort_keys=True))
     
-    # Optional: Uncomment to run KB health check on startup
-    # print("\nRunning KB Health Check...")
-    # check_kb_mandatory_fields_coverage()
-    # print("\nStarting query loop...\n")
-    
-    while True:
-        nlq = input("\nEnter your natural language query (or 'exit' to quit, 'check' for KB health): ")
-        
-        if nlq.lower() == "exit":
-            print("Goodbye!")
-            break
-        
-        if nlq.lower() == "check":
-            check_kb_mandatory_fields_coverage()
-            continue
-        
-        # Clear URL cache for fresh query
-        URL_COMPONENT_CACHE.clear()
-        
-        try:
-            result = process_query_with_retry(nlq)
-            if result["success"]:
-                display_results(result["data"])
-                print("\n" + "=" * 60)
-                print("SUMMARY (JSON)")
-                print("=" * 60)
-                summary = summarize_results(result["nlq"], result["sql"], result["data"])
-                print(summary)  # Already compact JSON
-            else:
-                print(result["message"])
-        except Exception as e:
-            logging.error(f"Unexpected error: {e}")
-            print(f"✗ Unexpected error: {e}")
+    # Generate and print summary if query was successful
+    if result.get("success"):
+        summary = summarize_results(result["nlq"], result["sql"], result["data"])
+        print("\nSummary:")
+        print(json.dumps(summary, indent=2, sort_keys=True))

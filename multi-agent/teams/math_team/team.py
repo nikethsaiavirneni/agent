@@ -3,9 +3,32 @@ Math Team - Swarm of specialized agents for mathematical calculations
 Planner → Calculator → Explainer workflow
 """
 
-from strands import Agent
+from strands import Agent, tool
 from strands.multiagent import Swarm
-from strands_tools import calculator
+
+
+# Custom calculator tool (strands_tools doesn't exist)
+@tool
+def calculator(expression: str) -> float:
+    """
+    Evaluate a mathematical expression and return the result.
+    
+    Args:
+        expression: A mathematical expression as a string (e.g., "10 + 5 * 2")
+    
+    Returns:
+        The calculated result as a float
+    
+    Examples:
+        calculator("10 + 5") -> 15.0
+        calculator("(100 - 20) * 0.15") -> 12.0
+    """
+    try:
+        # Use eval with restricted globals for safety
+        result = eval(expression, {"__builtins__": {}}, {})
+        return float(result)
+    except Exception as e:
+        return f"Error: {str(e)}"
 
 
 # Planner Agent
